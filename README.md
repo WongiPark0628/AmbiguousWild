@@ -4,12 +4,14 @@
 
 - **`Aug 2026`** &nbsp;🎉 [RefineSplat](https://arxiv.org/abs/2606.29496
 ) for Ambiguous Wild accepted to **Round 1 WACV`27 (acceptance rate ≈ 7%)**!
-- **`Soon`** In the Version 2, We will release Ambiguous Wild dataset — *stay tuned*.
+- **`Soon`** Version 2 for Ambiguous Wild will be released — *stay tuned*.
+- **`Soon`** &nbsp;💻 Code & Demo — *stay tuned*.
 
 ## 📝 TODO List
-
+- [X] Release [link](https://forms.gle/BunUP4FeHB1khg7j8) for the Ambiguous Wild dataset. 
 - [ ] Release the project page.
 - [ ] Release the demo + code + cehckpoints.
+- [ ] Release the additional visualization tools.
 - [ ] Release the additional stuffs.
 
 
