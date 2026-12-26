@@ -11,7 +11,7 @@
 
 ## 📝 TODO List
 - [X] Release [link](https://forms.gle/BunUP4FeHB1khg7j8) for the Ambiguous Wild dataset. 
-- [ ] Release the project page.
+- [X] Release the project page and the [Ambiguous Wild dataset](https://huggingface.co/datasets/Spatial1ntelligence/AmbiguousWild).
 - [ ] Release the demo + code + cehckpoints.
 - [ ] Release the additional visualization tools.
 - [ ] Release the additional stuffs.
