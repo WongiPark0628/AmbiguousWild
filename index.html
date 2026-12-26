@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RefineSplat: Rectifying Mask via Entropy for Distractor-Free 3DGS in Ambiguous Scenarios</title>
+  <meta name="description" content="l-DeTok: A latent denoising tokenizer that aligns visual token embeddings with downstream denoising objectives, improving image generation across six models." />
+  <link rel="icon" href="data:image/svg+xml, %3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E %3Cg fill='green'%3E %3Ccircle cx='24' cy='24' r='10'/%3E %3Ccircle cx='40' cy='24' r='10'/%3E %3Ccircle cx='24' cy='40' r='10'/%3E %3Ccircle cx='40' cy='40' r='10'/%3E %3C/g%3E %3Cpath d='M32 42 C34 48, 36 54, 32 60' stroke='green' stroke-width='4' fill='none' stroke-linecap='round'/%3E %3C/svg%3E" />
+  <!-- Open Graph / Twitter -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="RefineSplat: Rectifying Mask via Entropy for Distractor-Free 3DGS in Ambiguous Scenarios" />
+  <meta property="og:image" content="assets/og.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Minimal typography + Tailwind (CDN is fine on GitHub Pages) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Theme: light by default; the visitor's choice is remembered
+    tailwind.config = { darkMode: 'class' };
+    try { if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+  </script>
+  <style>
+    /* Studio‑minimal look */
+    :root { color-scheme: light; --glow: rgba(47, 103, 171, 0.18); --border: rgba(223, 147, 147, 0.12); --border-dark: rgba(255,255,255,.12); }
+    :root.dark { color-scheme: dark; --glow: rgba(47, 103, 171, 0.944); }
+    html { scroll-behavior: smooth; }
+    body { font-feature-settings: "ss01" on, "ss02" on; }
+    .grad { background: radial-gradient(60% 80% at 80% 5%, var(--glow), transparent 50%),
+                        radial-gradient(50% 60% at 0% 100%, rgba(0,0,0,.04), transparent 40%); }
+    .page { max-width: 960px; }
+    .glass { backdrop-filter: blur(8px); background: rgba(255,255,255,0.6); }
+    .dark .glass { background: rgba(20,20,20,0.6); }
+
+    /* Components (no @apply — works without build step) */
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; border-radius: .75rem; padding:.375rem .75rem; font-size:.875rem; line-height:1rem; border:1px solid var(--border);
+           transition: transform .15s ease; }
+    .btn:hover { transform: translateY(-2px); }
+    .dark .btn{ border-color: var(--border-dark);}
+
+    .pill { display:inline-flex; align-items:center; gap:.375rem; border-radius:9999px; padding:.25rem .625rem; font-size:.75rem; border:1px solid var(--border); }
+    .dark .pill{ border-color: var(--border-dark);}
+
+    .glass-card { border:1px solid var(--border); border-radius:1rem; padding:1.25rem; }
+    .dark .glass-card{ border-color: var(--border-dark);}
+
+    .knob{ width:100%; height:6px; border-radius:9999px; appearance:none; background: rgba(0,0,0,.1); }
+    .knob::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:16px; height:16px; border-radius:9999px; background: currentColor; }
+    .dark .knob{ background: rgba(255,255,255,.15);}
+
+    .compare{ position:relative; overflow:hidden; border-radius:1rem; }
+    .compare img{ display:block; width:100%; height:auto; }
+    .compare .top{ position:absolute; inset:0; object-fit:cover; clip-path: inset(0 calc(100% - var(--pos, 50%)) 0 0); }
+    .compare input[type=range]{ position:absolute; inset:auto 0 0 0; width:100%; opacity:.9; }
+
+    .grid-auto{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1rem; }
+    .aspect-clip{ aspect-ratio:1/1; }
+
+    /* Navbar dropdown (Bulma-like classes, no build step) */
+    .navbar-item.has-dropdown { position: relative; display: inline-block; }
+    .navbar-link { cursor: pointer; }
+    .navbar-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      min-width: 12rem;
+      z-index: 60;
+      padding: .35rem;
+      margin-top: .15rem;
+      border: 1px solid var(--border);
+      border-radius: .75rem;
+      backdrop-filter: blur(8px);
+      background: rgba(255,255,255,0.92);
+      box-shadow: 0 8px 24px rgba(0,0,0,.08);
+    }
+    .navbar-item.has-dropdown:hover .navbar-dropdown,
+    .navbar-item.has-dropdown:focus-within .navbar-dropdown { display: block; }
+    .navbar-item.has-dropdown::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      height: .35rem;
+    }
+    .navbar-dropdown .navbar-item {
+      display: block;
+      padding: .4rem .6rem;
+      border-radius: .5rem;
+      color: inherit;
+      text-decoration: none;
+    }
+    .navbar-dropdown .navbar-item:hover { background: rgba(0,0,0,.06); }
+    .dark .navbar-dropdown {
+      border-color: var(--border-dark);
+      background: rgba(20,20,20,0.92);
+      box-shadow: 0 8px 24px rgba(0,0,0,.28);
+    }
+    .dark .navbar-dropdown .navbar-item:hover { background: rgba(255,255,255,.08); }
+  </style>
+</head>
+<body class="antialiased text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 grad">
+  <!-- Header -->
+  <header class="sticky top-0 z-40 border-b border-neutral-200/60 dark:border-neutral-800/60 backdrop-blur">
+    <div class="mx-auto page px-6 py-3 flex items-center justify-between">
+      <a href="#top" class="font-semibold tracking-tight">RefineSplat</a>
+      <nav class="text-sm text-neutral-600 dark:text-neutral-400 space-x-6">
+        <a href="#about">About</a>
+        <a href="#abstract">Abstract</a>
+        <a href="#method">Method</a>
+        <a href="#results">Results</a>
+        <a href="#citation">Citation</a>
+        <div class="navbar-item has-dropdown is-hoverable">
+          <a class="navbar-link">
+            <span class="font-bold text-blue-500">More Research</span>
+          </a>
+          <div class="navbar-dropdown">
+            <a class="navbar-item" href="https://wongipark0628.github.io/ForestSplats/" target="_blank" rel="noopener">
+              ForestSplats
+            </a>
+            <a class="navbar-item" href="https://robotic-vision-lab.github.io/Difix3D-W/" target="_blank" rel="noopener">
+              SaveWildGS
+            </a>
+            <a class="navbar-item" target="_blank" rel="noopener">
+              <b>RefineSplat (Here)</b>
+            </a>
+          </div>
+        </div>
+        <button id="theme-toggle" type="button" class="btn" aria-label="Toggle dark mode">🌙 Dark</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <main id="top" class="mx-auto page px-6">
+    <section id="about" class="pt-16 pb-10">
+      <div class="grid md:grid-cols-2 gap-8 items-start">
+        <div class="md:col-span-3">
+          
+          <h1 class="text-4xl font-semibold leading-tight tracking-tight">RefineSplat: Rectifying Mask via Entropy for Distractor-Free 3DGS in Ambiguous Scenarios</h1>
+          <p class="mt-5 text-lg md:text-xl text-neutral-700 dark:text-neutral-300 max-w-3xl">RefineSplat is a novel 3D Gaussian Splatting framework designed to reconstruct high-quality images from real-world environments containing "ambiguous distractors." Traditional methods often fail when moving objects share similar colors or semantic characteristics with the static background, leading to visual artifacts.</p>
+          <div class="mt-8 flex flex-wrap gap-3">
+            <a class="btn" href="https://openaccess.thecvf.com/content/WACV2027/papers/Park_Rectifying_Mask_via_Entropy_for_Distractor-Free_3DGS_in_Ambiguous_Scenarios_WACV_2027_paper.pdf" target="_blank" rel="noopener">📄 Paper</a>
+            <a class="btn" href="https://github.com/WongiPark0628/AmbiguousWild" target="_blank" rel="noopener">💻 Code</a>
+            <a class="btn" href="https://huggingface.co/datasets/Spatial1ntelligence/AmbiguousWild" target="_blank" rel="noopener">🤗 Dataset</a>
+          </div>
+          <div class="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+            <p class="font-medium">
+              <a href="https://wongipark0628.github.io/" target="_blank" rel="noopener" class="hover:text-neutral-900 dark:hover:text-neutral-100">Wongi Park</a><sup>1</sup>,
+              <a href="https://www.linkedin.com/in/nbril/" target="_blank" rel="noopener" class="hover:text-neutral-900 dark:hover:text-neutral-100">Myeongseok Nam</a><sup>2</sup>,
+              <a href="https://www.linkedin.com/in/%EC%A7%80%EC%97%B0-%EC%9E%84-586a9b348/" target="_blank" rel="noopener" class="hover:text-neutral-900 dark:hover:text-neutral-100">Jiyeon Lim</a><sup>3</sup>,
+              <a href="https://herry123435.github.io/" target="_blank" rel="noopener" class="hover:text-neutral-900 dark:hover:text-neutral-100">Minjae Lee</a><sup>4</sup>, and
+              <a href="https://www.linkedin.com/in/seongjun-choi-60b718205/" target="_blank" rel="noopener" class="hover:text-neutral-900 dark:hover:text-neutral-100">Sungjun Choi</a><sup>5</sup>
+            </p>
+            <p class="mt-2 text-xs text-neutral-500">
+              <sup>1</sup>Ajou Univerity &nbsp;&nbsp; <sup>2</sup>GenGenAI &nbsp;&nbsp; <sup>3</sup>Samsung Electronics &nbsp;&nbsp; <sup>4</sup>Seoul National University &nbsp;&nbsp; <sup>5</sup>Yonsei University
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Video -->
+    <section id="video" class="py-12 border-t border-neutral-200/60 dark:border-neutral-800/60">
+      <div class="mt-6 aspect-video w-full overflow-hidden rounded-2xl border border-neutral-200/80 dark:border-neutral-800/80 bg-black">
+        <iframe
+          class="w-full h-full"
+          src="https://www.youtube.com/embed/d6gfMYpSJ9c"
+          title="RefineSplat video"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allowfullscreen></iframe>
+      </div>
+    </section>
+
+    <!-- Abstract -->
+    <section id="abstract" class="py-12 border-t border-neutral-200/60 dark:border-neutral-800/60">
+      <h2 class="text-2xl md:text-3xl font-semibold">Abstract</h2>
+      <p class="mt-4 leading-7 text-neutral-700 dark:text-neutral-300">We present RefineSplat, a systematic framework that effectively constructs transient masks and tackles diverse ambiguous
+      scenarios. To do this, we qualitatively and quantitatively analyze issues and propose a novel Entropy-aware adaptive
+      masking method. Unlike existing approaches that struggle to distinguish transient elements from static scenes due to
+      color or semantic ambiguity, RefineSplat effectively captures ambiguous distractors by leveraging entropy and instance
+      masks, showing high-quality rendering results. Furthermore, we propose a simple yet effective Entropy-aware density
+      control to effectively align Gaussians in ambiguous scenarios, considering Entropy-aware positional gradients.
+      Additionally, to rigorously validate our method, we first create and release the Ambiguous wild dataset, including 18
+      scenes where distractors and static scenes are hard to distinguish due to color or semantic resemblances. Experimental
+      results on various datasets demonstrate that RefineSplat shows state-of-the-art performance (e.g., PSNR - 9.8%
+      SSIM - 10.3%
+      ), showing distractor-free novel view synthesis. All code and data will be released to continue 3DGS research in diverse
+      real-world scenarios.</p>
+    </section>
+
+    <!-- Method -->
+    <section id="method" class="py-12 border-t border-neutral-200/60 dark:border-neutral-800/60">
+      <h2 class="text-2xl md:text-3xl font-semibold">Method in 30 seconds</h2>
+
+      <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+        <!-- Top row: Figure spans both columns -->
+        <figure class="md:col-span-2 glass rounded-3xl p-3 border border-neutral-200/60 dark:border-neutral-800/60">
+          <img
+            src="assets/png/method.png"
+            alt="l-DeTok overview diagram"
+            class="rounded-2xl w-full h-auto"
+          />
+          <figcaption class="text-xs text-neutral-500 mt-3 leading-relaxed text-justify">
+            <strong>Figure 1.</strong> Given diverse real-world environments, RefineSplat effectively renders 3D novel
+            view synthesis without ambiguous distractors. Our method effectively handles several
+            challenging distractors (e.g., appearance variations, varying occlusions, dynamic objects, ambiguous distractors). To
+            the best of our knowledge, this is the first work to
+            pave the way for novel view synthesis in ambiguous real-world scenarios.
+          </figcaption>
+        </figure>
+
+      <!-- Motivation -->
+      <div class="p-4 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60">
+        <h3 class="font-medium">Motivation: Ambiguoous real-world scenarios</h3>
+        <p class="mt-2 text-neutral-700 dark:text-neutral-300">
+Standard masking fails when distractors share similar colors or semantics with backgrounds—such as a person versus a
+statue—preventing precise transient identification. These ambiguities lead to incomplete distractor removal, which significantly degrade rendering quality in unconstrained real-world scenes.
+        </p>
+      </div>
+
+      <!-- Principle -->
+      <div class="p-4 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60">
+        <h3 class="font-medium">Ambiguous Wild Dataset</h3>
+        <p class="mt-2 text-neutral-700 dark:text-neutral-300">
+          We create and release a novel dataset consisting of 18 challenging indoor and outdoor scenes where distractors are
+          difficult to distinguish due to semantic or color resemblances,. This dataset serves as a rigorous benchmark to validate
+          the robustness of 3D synthesis methods in unconstrained, real-world scenarios,.
+        </p>
+      </div>
+
+      <div class="p-4 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60">
+        <h3 class="font-medium">Entropy-aware Adaptive Masking</h3>
+        <p class="mt-2 text-neutral-700 dark:text-neutral-300">
+          We introduce a masking method that integrates Shannon entropy and instance masks to capture ambiguous distractors in
+          real-world scenes,. By leveraging entropy statistics, our approach constructs precise transient masks even when
+          distractors share similar colors or semantics with the static background,.
+        </p>
+      </div>
+      
+      <!-- Principle -->
+      <div class="p-4 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60">
+        <h3 class="font-medium">Cosistent SOTA Performance</h3>
+        <p class="mt-2 text-neutral-700 dark:text-neutral-300">
+          Our framework achieves state-of-the-art rendering results, significantly outperforming existing methods in metrics such
+          as PSNR and SSIM,. We implement consistency regularization to rectify errors in 2D instance masks, ensuring a more
+          accurate and stable 3D representation across diverse environments,,.
+        </p>
+      </div>
+    </section>
+  </section>
+
+    <section id="results" class="py-12 border-t border-neutral-200/60 dark:border-neutral-800/60">
+      <h2 class="text-2xl md:text-3xl font-semibold">Results</h2>
+    
+    <div class="mt-6 grid gap-4 md:grid-cols-2">
+      <!-- Card: Ambiguous Wild Dataset Benchmarks -->
+      <div class="p-5 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60 md:col-span-2">
+        <h3 class="font-medium">Benchmark Performance: Ambiguous Wild Dataset</h3>
+        <p class="mt-2 text-neutral-700 dark:text-neutral-300">
+          <b>RefineSplat</b> establishes a new state-of-the-art for 3D synthesis in scenarios with high color and semantic
+          ambiguity. By
+          integrating <b>Entropy-aware adaptive masking</b> and <b>Consistency regularization</b>, it effectively captures
+          distractors that traditional
+          methods fail to identify.
+        </p>
+    
+        <div class="mt-4 grid gap-6 md:grid-cols-2">
+          <div>
+            <div class="text-xs uppercase tracking-wide text-neutral-500">Quantitative Comparison (Avg.)</div>
+            <ul class="list-disc pl-5 mt-2 space-y-2 text-neutral-700 dark:text-neutral-300">
+              <li><span class="font-medium">3DGS</span>: PSNR 18.15 / SSIM 0.701</li>
+              <li><span class="font-medium">WildGaussians</span>: PSNR 22.15 / SSIM 0.712</li>
+              <li><span class="font-medium">RobustSplat</span>: PSNR 20.93 / SSIM 0.680</li>
+              <li><span class="font-bold text-blue-600">RefineSplat (Ours)</span>: <span class="font-bold">PSNR 23.51 /
+                  SSIM 0.782</span></li>
+            </ul>
+          </div>
+    
+          <div>
+            <div class="text-xs uppercase tracking-wide text-neutral-500">System Gains</div>
+            <p class="mt-2 text-sm text-neutral-700 dark:text-neutral-300">
+              Our framework achieves an average improvement of <b>+9.8% in PSNR</b> and <b>+10.3% in SSIM</b> compared to
+              existing baselines. It maintains superior <b>memory efficiency</b> by merging redundant Gaussians and reducing
+              artifacts in ambiguous regions.
+            </p>
+          </div>
+        </div>
+      </div>
+    
+      <!-- Card: Photo Tourism Results -->
+      <div class="p-5 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60 md:col-span-2">
+        <h3 class="font-medium">Benchmark Performance: Photo Tourism</h3>
+        <p class="mt-2 text-neutral-700 dark:text-neutral-300">
+          Evaluated on <b>large-scale unconstrained collections</b>, RefineSplat demonstrates robust performance in handling
+          varying appearances and complex transient elements across landmark scenes.
+        </p>
+    
+        <div class="mt-4 grid gap-6 md:grid-cols-2">
+          <div>
+            <div class="text-xs uppercase tracking-wide text-neutral-500">Quantitative Results (Table 2)</div>
+            <ul class="list-disc pl-5 mt-2 space-y-2 text-neutral-700 dark:text-neutral-300">
+              <li><span class="font-medium">GS-W</span>: PSNR 20.98 / SSIM 0.815</li>
+              <li><span class="font-medium">WildGaussians</span>: PSNR 24.65 / SSIM 0.850</li>
+              <li><span class="font-medium">RobustSplat</span>: PSNR 18.41 / SSIM 0.649</li>
+              <li><span class="font-bold text-blue-600">RefineSplat (Ours)</span>: <span class="font-bold">PSNR 25.22 /
+                  SSIM 0.870</span></li>
+            </ul>
+          </div>
+          <div>
+            <div class="text-xs uppercase tracking-wide text-neutral-500">Key Advantage</div>
+            <p class="text-sm text-neutral-700 dark:text-neutral-300 mt-2">
+              Unlike prior works that rely solely on photometric error, RefineSplat utilizes <b>Entropy-aware density
+                control</b> to
+              effectively align Gaussians. This allows for <b>precise 3D representation</b> even when distractors share
+              striking similarities with the static background.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+    </section>
+
+    <!-- Citation -->
+    <section id="citation" class="py-12 border-t border-neutral-200/60 dark:border-neutral-800/60">
+      <h2 class="text-2xl md:text-3xl font-semibold">Citation</h2>
+      <p class="mt-4 text-neutral-700 dark:text-neutral-300">If you find this work useful, please consider citing:</p>
+      
+      <div class="mt-6 relative">
+        <pre id="bibtex" class="p-4 pt-14 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60 bg-neutral-50/50 dark:bg-neutral-900/50 text-xs md:text-sm overflow-x-auto"><code>@InProceedings{Park_2027_WACV,
+    author    = {Park, Wongi and Lim, Jiyeon and Lee, Minjae and Nam, Myeongseok and Choi, Seongjun and Kim, Jungwoo and Lee, Soomok and Beksi, William J. and Lee, Sang-Hyun},
+    title     = {Rectifying Mask via Entropy for Distractor-Free 3DGS in Ambiguous Scenarios},
+    booktitle = {Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
+    month     = {January},
+    year      = {2027},
+    pages     = {10689-10699}
+}</code></pre>
+        <button id="copy-bib" class="btn absolute top-3 right-3 text-xs">
+          📚 Copy BibTeX
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // Light / dark toggle (button shows the mode it switches to)
+    const themeBtn = document.getElementById('theme-toggle');
+    const root = document.documentElement;
+    const syncThemeBtn = () => { themeBtn.textContent = root.classList.contains('dark') ? '☀️ Light' : '🌙 Dark'; };
+    themeBtn.addEventListener('click', () => {
+      const dark = root.classList.toggle('dark');
+      try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+      syncThemeBtn();
+    });
+    syncThemeBtn();
+
+    // Copy BibTeX helper
+    const btn = document.getElementById('copy-bib');
+    if (btn) btn.addEventListener('click', async () => {
+      const txt = document.getElementById('bibtex').innerText;
+      try { await navigator.clipboard.writeText(txt); btn.textContent = '✅ BibTeX copied'; }
+      catch (e) { btn.textContent = 'Copy failed'; }
+      setTimeout(() => (btn.textContent = '📚 Copy BibTeX'), 2200);
+    });
+  </script>
+
+  <script type="module">
+    // ====== DEMO WIRING (static assets; 8 samples; 21×21 grid) ======
+    const $ = (s, r=document) => r.querySelector(s);
+    const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+    
+    const maskSlider = $('#mask-slider');
+    const tauSlider  = $('#tau-slider');
+    const maskLabel  = $('#mask-label');
+    const tauLabel   = $('#tau-label');
+    const btnPrev    = $('#demo-prev');
+    const btnNext    = $('#demo-next');
+    
+    const SAMPLES = 5; // hidden from users
+    let sampleIdx = 1; // 0..4
+    
+    function fmt2(x){ return x.toFixed(2); }
+    function pctToRatio(p){ return +(p/100).toFixed(2); }
+    
+    function setSrcWithFallback(imgEl, primary, fallbacks=[]){
+      const all = [primary, ...fallbacks];
+      let i = 0;
+      imgEl.onerror = () => { if(i < all.length-1){ i++; imgEl.src = all[i]; } };
+      imgEl.src = all[i];
+    }
+    
+    function pathOriginal(i){
+      // Use masked_input at 0.00 as the original
+      return `assets/sample_${i}/masked_input/masking_0.00.jpg`;
+    }
+    function pathMasked(i, m){
+      const mm = fmt2(m); return `assets/sample_${i}/masked_input/masking_${mm}.jpg`;
+    }
+    function pathFeatClean(i, who, m){
+      const mm = fmt2(m); return `assets/sample_${i}/feature_map_before_noising/${who}-masking_${mm}.jpg`;
+    }
+    function pathFeatNoisy(i, who, m, t){
+      const mm = fmt2(m), tt = fmt2(t);
+      const p1 = `assets/sample_${i}/feature_map_after_noising/${who}-masking_${mm}-noise_${tt}.jpg`;
+      const p2 = `assets/samples_${i}/feature_map_after_noising/${who}-masking_${mm}-noise_${tt}.jpg`; // typo-safe fallback
+      return [p1, p2];
+    }
+    function pathRecon(i, who, m, t){
+      const mm = fmt2(m), tt = fmt2(t);
+      return `assets/sample_${i}/reconstruction/${who}-masking_${mm}-noise_${tt}.jpg`;
+    }
+    
+    function updateLabels(){
+      maskLabel.textContent = `${+maskSlider.value}%`;
+      tauLabel.textContent  = (+tauSlider.value/100).toFixed(2);
+    }
+    
+    function updateDemo(){
+      const mRatio = pctToRatio(+maskSlider.value); // 0.00..1.00 step .05
+      const tau    = pctToRatio(+tauSlider.value);  // 0.00..1.00 step .05
+      updateLabels();
+    
+      // Common originals (identical for both rows)
+      const ori = pathOriginal(sampleIdx);
+      setSrcWithFallback($('#base-ori'),  ori);
+      setSrcWithFallback($('#ours-ori'),  ori);
+    
+      const masked = pathMasked(sampleIdx, mRatio);
+      setSrcWithFallback($('#base-mask'), masked);
+      setSrcWithFallback($('#ours-mask'), masked);
+    
+      // Feature maps (clean -> mask only)
+      setSrcWithFallback($('#base-fclean'), pathFeatClean(sampleIdx, 'baseline', mRatio));
+      setSrcWithFallback($('#ours-fclean'), pathFeatClean(sampleIdx, 'detok',    mRatio));
+    
+      // Feature maps (noisy -> mask+tau)
+      const [bfn, bfnAlt] = pathFeatNoisy(sampleIdx, 'baseline', mRatio, tau);
+      const [ofn, ofnAlt] = pathFeatNoisy(sampleIdx, 'detok',    mRatio, tau);
+      setSrcWithFallback($('#base-fnoisy'), bfn, [bfnAlt]);
+      setSrcWithFallback($('#ours-fnoisy'), ofn, [ofnAlt]);
+    
+      // Reconstructions (mask+tau)
+      setSrcWithFallback($('#base-recon'), pathRecon(sampleIdx, 'baseline', mRatio, tau));
+      setSrcWithFallback($('#ours-recon'), pathRecon(sampleIdx, 'detok',    mRatio, tau));
+    }
+    
+    // Snap & events
+    maskSlider.addEventListener('input', ()=>{ maskSlider.value = Math.round(maskSlider.value/5)*5; updateDemo(); });
+    tauSlider .addEventListener('input', ()=>{ tauSlider.value  = Math.round(tauSlider.value /5)*5; updateDemo(); });
+    btnPrev   .addEventListener('click', ()=>{ sampleIdx = ((sampleIdx+SAMPLES-2)%SAMPLES)+1; updateDemo(); });
+    btnNext   .addEventListener('click', ()=>{ sampleIdx = (sampleIdx%SAMPLES)+1; updateDemo(); });
+    
+    // Keyboard: ←/→ change sample, ↑/↓ adjust mask
+    window.addEventListener('keydown', (e)=>{
+      if(e.key==='ArrowLeft'){ btnPrev.click(); }
+      else if(e.key==='ArrowRight'){ btnNext.click(); }
+      else if(e.key==='ArrowUp'){ maskSlider.value = Math.min(100, +maskSlider.value + 5); updateDemo(); }
+      else if(e.key==='ArrowDown'){ maskSlider.value = Math.max(0,   +maskSlider.value - 5); updateDemo(); }
+    });
+    
+    updateDemo();
+    
+    // ---------- Keep gallery reveal sliders working ----------
+    $$('.compare').forEach(box=>{
+      const slider = box.querySelector('input[type=range]');
+      if(!slider) return;
+      const set = v => box.style.setProperty('--pos', v+'%');
+      set(slider.value);
+      slider.addEventListener('input', e=> set(e.target.value));
+    });
+    </script>
+    
+</body>
+</html>
